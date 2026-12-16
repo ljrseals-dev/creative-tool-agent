@@ -10,6 +10,7 @@ A standalone MCP server + lightweight router that implements the routing and saf
 | Image editing | Non-destructive layers, preview, export only on request | `PeditEngine` (Pillow) |
 | Audio mix / duck | Import → volume / duck → generate ffmpeg → render on confirm | `CallikinoEngine` |
 | Video → Premiere | Deterministic sequence → xmeml XML (no LLM-written timelines) | `ShortcutEngine` |
+| CAD (Computer-Aided Design) | Parametric feature tree → OpenSCAD / JSON; tolerance optimization via Brute Genius | `CadEngine` |
 
 This repository is an independent clean-room implementation. It does **not** copy code from Freefall, Brute Genius, pedit, callikino, or the-shortcut. It follows the public architectural ideas described in the master prompt (plan-first search, non-destructive image ops, in-memory audio state, deterministic Premiere export) and provides working local engines plus an MCP surface so any host (including Freefall-compatible clients) can call the tools.
 
@@ -58,6 +59,7 @@ Type natural-language requests such as:
 - “edit this image”
 - “duck the music under speech”
 - “export rough cut to Premiere”
+- “optimize CAD tolerance” / “design a parametric bracket”
 
 The demo router only shows the intended tool sequence; production hosts should use an LLM with the system prompt and the live MCP tools.
 
@@ -92,6 +94,14 @@ Supported operations include brightness, contrast, color/saturation, sharpness, 
 
 - `shortcut_new_sequence` / `shortcut_add_clip` / `shortcut_export_premiere`
 - `shortcut_premiere(project_dir, run_dir)` — expects `project_dir/clips.json`
+
+### CAD — Computer-Aided Design (not cars)
+
+- `cad_project_new(name, units='mm', parameters={...})`
+- `cad_set_parameter(project_id, name, value)`
+- `cad_add_feature(project_id, kind, params)` — box, cylinder, sphere, hole, fillet, …
+- `cad_list_features` / `cad_export_openscad` / `cad_export_json`
+- `cad_optimize_hint` → feed `suggested_space` into `brute_genius_plan` for tolerance / thickness search
 
 ## Integration with Freefall (or similar)
 

@@ -11,7 +11,13 @@ import json
 from typing import Any, Dict, List, Optional
 
 from .config import system_prompt
-from .tools import BruteGeniusEngine, PeditEngine, CallikinoEngine, ShortcutEngine
+from .tools import (
+    BruteGeniusEngine,
+    PeditEngine,
+    CallikinoEngine,
+    ShortcutEngine,
+    CadEngine,
+)
 
 
 class CreativeAgent:
@@ -22,6 +28,7 @@ class CreativeAgent:
         self.pedit = PeditEngine()
         self.audio = CallikinoEngine()
         self.video = ShortcutEngine()
+        self.cad = CadEngine()
         self.history: List[Dict[str, Any]] = []
 
     def prompt(self) -> str:
@@ -96,13 +103,31 @@ class CreativeAgent:
             self.history.append({"role": "assistant", "content": reply})
             return reply
 
-        # 5. Default
+        # 5. CAD (Computer-Aided Design)
+        if any(k in msg for k in (
+            "cad", "parametric", "tolerance", "wall thickness",
+            "mechanical", "openscad", "freecad", "step file", "stl",
+        )):
+            reply = {
+                "intent": "cad",
+                "guidance": (
+                    "CAD = Computer-Aided Design (not automobiles).\n"
+                    "1. cad_project_new(name, units='mm', parameters={...})\n"
+                    "2. cad_add_feature(project_id, kind='box'|'cylinder'|'hole'|..., params)\n"
+                    "3. cad_set_parameter / cad_optimize_hint → brute_genius_plan for tolerances\n"
+                    "4. cad_export_openscad or cad_export_json"
+                ),
+            }
+            self.history.append({"role": "assistant", "content": reply})
+            return reply
+
+        # 6. Default
         reply = {
             "intent": "native_or_clarify",
             "message": (
                 "No specialized creative tool matched. "
                 "For screen/voice actions use the host (Freefall or compatible) native tools. "
-                "Or rephrase: best EQ / edit image / duck audio / premiere cut."
+                "Or rephrase: best EQ / edit image / duck audio / premiere cut / CAD part."
             ),
         }
         self.history.append({"role": "assistant", "content": reply})

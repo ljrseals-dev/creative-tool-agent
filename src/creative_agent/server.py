@@ -18,13 +18,20 @@ except ImportError:
     # Minimal fallback so the package still imports without mcp installed
     FastMCP = None  # type: ignore
 
-from .tools import BruteGeniusEngine, PeditEngine, CallikinoEngine, ShortcutEngine
+from .tools import (
+    BruteGeniusEngine,
+    PeditEngine,
+    CallikinoEngine,
+    ShortcutEngine,
+    CadEngine,
+)
 from .config import system_prompt
 
 brute = BruteGeniusEngine()
 pedit = PeditEngine()
 callikino = CallikinoEngine()
 shortcut = ShortcutEngine()
+cad = CadEngine()
 
 
 def create_server() -> Any:
@@ -188,6 +195,66 @@ def create_server() -> Any:
         Expects project_dir/clips.json describing the cut.
         """
         return shortcut.run(project_dir, run_dir, export_target)
+
+    # ----- CAD (Computer-Aided Design, parametric) -----
+    @mcp.tool()
+    def cad_project_new(
+        name: str = "Part",
+        units: str = "mm",
+        parameters: Optional[Dict[str, float]] = None,
+    ) -> Dict[str, Any]:
+        """Create a new parametric CAD project (Computer-Aided Design, not cars)."""
+        return cad.project_new(name=name, units=units, parameters=parameters)
+
+    @mcp.tool()
+    def cad_set_parameter(
+        project_id: str,
+        name: str,
+        value: float,
+    ) -> Dict[str, Any]:
+        """Set a named parameter (e.g. tolerance, wall_thickness) for optimization."""
+        return cad.set_parameter(project_id, name, value)
+
+    @mcp.tool()
+    def cad_add_feature(
+        project_id: str,
+        kind: str,
+        params: Dict[str, Any],
+        name: str = "",
+    ) -> Dict[str, Any]:
+        """Add a feature: box, cylinder, sphere, hole, fillet, extrude, cut.
+        Params may use $name references to project parameters.
+        """
+        return cad.add_feature(project_id, kind, params, name)
+
+    @mcp.tool()
+    def cad_list_features(project_id: str) -> Dict[str, Any]:
+        """List all features and parameters of a CAD project."""
+        return cad.list_features(project_id)
+
+    @mcp.tool()
+    def cad_export_openscad(
+        project_id: str,
+        out_path: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Export OpenSCAD script (open format, FreeCAD-importable)."""
+        return cad.export_openscad(project_id, out_path)
+
+    @mcp.tool()
+    def cad_export_json(
+        project_id: str,
+        out_path: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Export feature tree as JSON for FreeCAD macros or other kernels."""
+        return cad.export_json(project_id, out_path)
+
+    @mcp.tool()
+    def cad_optimize_hint(
+        project_id: str,
+        objective: str = "strength-to-weight",
+    ) -> Dict[str, Any]:
+        """Suggest a discrete search space for Brute Genius (tolerances, thickness, etc.)."""
+        return cad.optimize_hint(project_id, objective)
 
     @mcp.tool()
     def get_system_prompt() -> str:
