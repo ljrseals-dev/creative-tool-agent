@@ -1,69 +1,127 @@
-# dc-sdk
+# Creative Toolchain Agent
 
-Unified Sega Dreamcast homebrew SDK that combines:
+**Clean-room, MIT-licensed creative-process agent.**
 
-- **KallistiOS (KOS)** – the standard Dreamcast development library / pseudo-OS
-- **Toolchain** – DreamSDK R4 (Windows) or dc-chain (Linux/macOS)
-- **engine/** – ljrseals-dev/game-engine-files (header-only C++17 “Unrealistic Engine”)
-- **docs/** – ljrseals-dev/game-engine-docs + Kochise/dreamcast-docs (bare-metal hardware docs)
-- **zero/** – placeholder (see note below)
-- **examples/** – sample projects that build with `kos-cc`
+A standalone MCP server + lightweight router that implements the routing and safety rules for:
 
-## Goals
+| Domain | Capability | Implementation |
+|--------|------------|----------------|
+| Combinatorial search | Plan → cost estimate → user confirm → exhaustive evaluate → ranked results | `BruteGeniusEngine` |
+| Image editing | Non-destructive layers, preview, export only on request | `PeditEngine` (Pillow) |
+| Audio mix / duck | Import → volume / duck → generate ffmpeg → render on confirm | `CallikinoEngine` |
+| Video → Premiere | Deterministic sequence → xmeml XML (no LLM-written timelines) | `ShortcutEngine` |
+| CAD (Computer-Aided Design) | Parametric feature tree → OpenSCAD / JSON; tolerance optimization via Brute Genius | `CadEngine` |
 
-Supports **both**:
-- (a) Building a bootable CDI of the SDK / examples
-- (b) A full development environment for writing Dreamcast games
+This repository is an independent clean-room implementation. It does **not** copy code from Freefall, Brute Genius, pedit, callikino, or the-shortcut. It follows the public architectural ideas described in the master prompt (plan-first search, non-destructive image ops, in-memory audio state, deterministic Premiere export) and provides working local engines plus an MCP surface so any host (including Freefall-compatible clients) can call the tools.
 
-## Quick start (one command)
+## Master system prompt
 
-```bash
-# After cloning this repo
-./setup.sh
-```
+See [`prompts/system.md`](prompts/system.md). Load it into your planner / decision model.
 
-The script will:
-1. Detect host OS (Windows/DreamSDK, WSL, Linux, macOS)
-2. Clone / update the git submodules
-3. Source the KOS environment
-4. Verify `kos-cc`, `scramble`, `mkdcdisc` (or equivalents) are available
-5. Optionally build the classic `2ndmix` example
+Key safety rules enforced by the tools:
 
-## Layout
+- `brute_genius_launch` requires `confirmed=True`
+- `pedit_export` and `callikino_render` require `confirmed=True`
+- Brute plans report cost before any execution
+- Image and audio state stay non-destructive until explicit export/render
 
-```
-dc-sdk/
-├── toolchain/     # Notes + helper scripts for DreamSDK / dc-chain
-├── kos/           # git submodule → KallistiOS/KallistiOS
-├── zero/          # PLACEHOLDER – see ZERO.md
-├── engine/        # git submodule → ljrseals-dev/game-engine-files
-├── docs/          # git submodules → game-engine-docs + Kochise/dreamcast-docs
-├── examples/      # Sample projects
-├── setup.sh       # One-command setup
-├── Makefile       # Top-level build (uses kos-cc)
-├── .gitmodules
-└── README.md
-```
-
-## Important notes / unverified items
-
-- **zero/**: The public repository https://github.com/ljrseals-dev/Zero is an x86-64 bare-metal NASM + LLM project and is **not** related to Dreamcast. A placeholder directory and `ZERO.md` are provided. Replace the submodule URL when you have the correct Dreamcast-related repository.
-- “Freefall-compatible hosts” could not be verified against any known Dreamcast tooling or emulator requirement.
-- CDI creation tools differ between DreamSDK (Windows) and native Linux (`mkdcdisc`). The Makefile and setup script attempt to detect the available tools.
-
-## Building an example
+## Install
 
 ```bash
-source kos/environ.sh          # or the DreamSDK Shell equivalent
-cd examples/hello
-make
-make cdi                       # if mkdcdisc / equivalent is present
+cd creative-toolchain-agent
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e .
+# optional: ffmpeg on PATH for actual audio renders
 ```
 
-Test the resulting `.elf`, `.bin` or `.cdi` in Flycast or Redream.
+## Run the MCP server
+
+```bash
+creative-agent-mcp
+# or
+python -m creative_agent.server
+```
+
+Register the stdio server with any MCP client / Freefall-compatible host that supports external MCP tools.
+
+## Demo router (no LLM)
+
+```bash
+creative-agent
+# or
+python -m creative_agent.agent
+```
+
+Type natural-language requests such as:
+
+- “find best EQ settings”
+- “edit this image”
+- “duck the music under speech”
+- “export rough cut to Premiere”
+- “optimize CAD tolerance” / “design a parametric bracket”
+
+The demo router only shows the intended tool sequence; production hosts should use an LLM with the system prompt and the live MCP tools.
+
+## Tool summary
+
+### Brute Genius style
+
+- `brute_genius_plan(space, objective, max_cost_usd)` → cost estimate, plan_id
+- `brute_genius_launch(plan_id, confirmed=True)` → evaluates all combinations
+- `brute_genius_results(plan_id, top_k=10)`
+- `brute_genius_status` / `brute_genius_kill`
+
+### Image (pedit style)
+
+- `pedit_project_open(path)`
+- `pedit_apply(project_id, operation, params)`
+- `pedit_preview(project_id)`
+- `pedit_review(project_id)`
+- `pedit_export(project_id, out_path, confirmed=True)`
+
+Supported operations include brightness, contrast, color/saturation, sharpness, blur, sharpen, grayscale, autocontrast, flip, rotate, resize.
+
+### Audio (callikino style)
+
+- `callikino_import_asset(path, name, kind)`
+- `callikino_set_volume(name, level_db)`
+- `callikino_audio_duck(music, speech, duck_db)`
+- `callikino_generate_ffmpeg_command(output)`
+- `callikino_render(output, confirmed=True)`
+
+### Video → Premiere (the-shortcut style)
+
+- `shortcut_new_sequence` / `shortcut_add_clip` / `shortcut_export_premiere`
+- `shortcut_premiere(project_dir, run_dir)` — expects `project_dir/clips.json`
+
+### CAD — Computer-Aided Design (not cars)
+
+- `cad_project_new(name, units='mm', parameters={...})`
+- `cad_set_parameter(project_id, name, value)`
+- `cad_add_feature(project_id, kind, params)` — box, cylinder, sphere, hole, fillet, …
+- `cad_list_features` / `cad_export_openscad` / `cad_export_json`
+- `cad_optimize_hint` → feed `suggested_space` into `brute_genius_plan` for tolerance / thickness search
+
+## Integration with Freefall (or similar)
+
+1. Run this package as an MCP server.
+2. Point the host’s MCP client at the stdio command:  
+   `python -m creative_agent.server`
+3. Load `prompts/system.md` as the planner system prompt (or merge with the host’s existing prompt).
+4. Route specialized creative intents to these tools; keep native screen/voice for everything else.
+
+Freefall itself is MIT-licensed and lives at https://github.com/walidboulanouar/freefall. This agent is deliberately clean-room so it can be used alongside or independently of any particular host.
 
 ## License
 
-- KallistiOS: MIT-style (see kos/LICENSE)
-- engine/ and docs/: see the respective repositories
-- This wrapper: MIT
+MIT — see [LICENSE](LICENSE).
+
+## Limitations (honest)
+
+- Brute scoring uses simple local heuristics; plug in real domain evaluators for production.
+- Audio ducking is a static gain approximation, not true sidechain compression.
+- Premiere XML is minimal xmeml; complex timelines, effects, and multi-track audio need a fuller compiler.
+- No real GUI automation is included; pair with a screen/voice agent for that layer.
+
+Contributions that improve scoring functions, filter graphs, or XML fidelity are welcome under the same MIT license.
